@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<!-- PocketChat v1 — WhatsApp-style demo chat. Works via free public MQTT relay. Don't share secrets here. -->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#111b21">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>PocketChat</title>
+<style>
+ *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+ html,body{margin:0;padding:0;height:100%}
+ body{background:#0b141a;color:#e9edef;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  height:100dvh;overflow:hidden;touch-action:manipulation}
+ button{font-family:inherit;border:none;cursor:pointer;background:none;color:inherit}
+ #app{max-width:520px;margin:0 auto;height:100dvh;position:relative;background:#0b141a;overflow:hidden}
+ .screen{position:absolute;top:0;left:0;right:0;bottom:0;display:none;flex-direction:column;background:#0b141a}
+ .screen.active{display:flex}
+ .top{background:#202c33;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;align-items:center;gap:10px;min-height:58px}
+ .top h1{font-size:19px;margin:0;flex:1;font-weight:600}
+ .pill{font-size:11px;padding:4px 10px;border-radius:20px;background:#2a3942;color:#8696a0;display:flex;align-items:center;gap:6px}
+ .dot{width:8px;height:8px;border-radius:50%;background:#8696a0}
+ .pill.on .dot{background:#25d366}.pill.wait .dot{background:#f2a33c}.pill.off .dot{background:#e5534b}
+ .iconbtn{font-size:20px;padding:6px 8px;border-radius:8px}
+ .iconbtn:active{background:#2a3942}
+ .list{flex:1;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+ .row{display:flex;align-items:center;gap:12px;padding:10px 14px;cursor:pointer}
+ .row:active{background:#202c33}
+ .ava{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-weight:700;font-size:19px;color:#111b21;flex-shrink:0}
+ .ava.sm{width:36px;height:36px;font-size:15px}
+ .rmain{flex:1;min-width:0}
+ .rname{font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .rprev{font-size:13px;color:#8696a0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+ .rside{text-align:right;flex-shrink:0}
+ .rtime{font-size:11px;color:#8696a0}
+ .badge{background:#25d366;color:#111b21;font-size:11px;font-weight:700;border-radius:12px;padding:2px 7px;margin-top:4px;display:inline-block}
+ .on{color:#25d366;font-size:12px}.offst{color:#8696a0;font-size:12px}
+ .sect{padding:10px 14px 4px;font-size:12px;color:#8696a0;letter-spacing:.5px}
+ .chip{align-self:center;background:#202c33;color:#8696a0;font-size:12px;padding:4px 12px;border-radius:8px;margin:8px 0}
+ /* chat */
+ #chead .cinfo{flex:1;min-width:0}
+ #cname{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #cstat{font-size:12px;color:#8696a0;margin-top:1px}
+ #msgs{flex:1;overflow-y:auto;display:flex;flex-direction:column;padding:12px 10px 8px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+ .bub{max-width:80%;padding:7px 9px 5px;border-radius:10px;font-size:15px;line-height:1.35;margin:2px 0;
+  word-break:break-word;white-space:pre-wrap;position:relative}
+ .bub.in{align-self:flex-start;background:#202c33;border-top-left-radius:3px}
+ .bub.out{align-self:flex-end;background:#005c4b;border-top-right-radius:3px}
+ .sender{font-size:12px;font-weight:600;margin-bottom:2px}
+ .meta{display:flex;justify-content:flex-end;align-items:center;gap:4px;font-size:10.5px;color:rgba(233,237,238,.55);margin-top:2px}
+ .ticks.seen{color:#53bdeb}
+ .comp{background:#202c33;padding:8px 10px calc(8px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:flex-end}
+ #ta{flex:1;background:#2a3942;border:none;border-radius:20px;padding:11px 16px;color:#e9edef;font-size:16px;
+  resize:none;outline:none;max-height:110px;line-height:1.3;font-family:inherit}
+ #send{width:46px;height:46px;border-radius:50%;background:#25d366;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+ #send:active{transform:scale(.92)}
+ #emo{position:absolute;left:0;right:0;bottom:70px;background:#202c33;display:none;padding:10px;
+  grid-template-columns:repeat(8,1fr);gap:4px;z-index:5}
+ #emo span{font-size:24px;text-align:center;padding:6px;border-radius:8px;cursor:pointer}
+ #emo span:active{background:#2a3942}
+ /* onboard + modal */
+ .center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px;text-align:center}
+ .logo{width:96px;height:96px;border-radius:50%;background:#25d366;display:flex;align-items:center;justify-content:center;font-size:48px;margin-bottom:18px}
+ .center h1{font-size:26px;margin:0 0 6px}
+ .center p{color:#8696a0;font-size:14px;margin:0 0 22px;line-height:1.5}
+ #nameIn{width:100%;max-width:320px;background:#202c33;border:1px solid #2a3942;border-radius:12px;padding:14px 16px;
+  font-size:16px;color:#e9edef;outline:none;margin-bottom:14px}
+ #go{background:#25d366;color:#111b21;font-weight:700;font-size:16px;padding:13px 40px;border-radius:12px}
+ .modal{position:absolute;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:10;display:none}
+ .modal .card{position:absolute;top:0;left:0;right:0;bottom:0;background:#111b21;display:flex;flex-direction:column}
+ .card .top{justify-content:space-between}
+ .mrow{display:flex;align-items:center;gap:12px;padding:10px 14px}
+ .grn{width:10px;height:10px;border-radius:50%;background:#25d366;flex-shrink:0}
+ .gry{width:10px;height:10px;border-radius:50%;background:#54656f;flex-shrink:0}
+</style>
+</head>
+<body>
+<div id="app">
+
+ <!-- ONBOARD -->
+ <div id="scr-on" class="screen active"><div class="center">
+  <div class="logo">💬</div><h1>PocketChat</h1>
+  <p>Simple. Secure-ish. Realtime chats<br>right in your browser 📱</p>
+  <input id="nameIn" maxlength="20" placeholder="Your name" autocomplete="off">
+  <button id="go">Continue</button>
+  <p style="font-size:11px;margin-top:18px">To test: open this same file on another phone/PC or an incognito window — you'll see each other live.</p>
+ </div></div>
+
+ <!-- HOME -->
+ <div id="scr-home" class="screen">
+  <div class="top"><h1>💬 PocketChat</h1>
+   <div class="pill wait" id="connpill"><span class="dot"></span><span id="connTx">Connecting…</span></div>
+   <button class="iconbtn" id="memBtn">👥</button></div>
+  <div class="list" id="chatlist"></div>
+ </div>
+
+ <!-- CHAT -->
+ <div id="scr-chat" class="screen">
+  <div class="top" id="chead">
+   <button class="iconbtn" id="back">‹</button>
+   <div class="ava sm" id="cava">?</div>
+   <div class="cinfo"><div id="cname">Chat</div><div id="cstat">…</div></div>
+  </div>
+  <div id="msgs"></div>
+  <div id="emo"></div>
+  <div class="comp">
+   <button class="iconbtn" id="emoBtn" style="font-size:24px">😊</button>
+   <textarea id="ta" rows="1" placeholder="Message"></textarea>
+   <button id="send"><svg width="24" height="24" viewBox="0 0 24 24"><path fill="#111b21" d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg></button>
+  </div>
+ </div>
+
+ <!-- MEMBERS -->
+ <div id="memmodal" class="modal"><div class="card">
+  <div class="top"><h1 style="font-size:17px">Members</h1><button class="iconbtn" id="memclose">✕</button></div>
+  <div class="list" id="memlist"></div>
+ </div></div>
+</div>
+
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>if(typeof mqtt==='undefined')document.write('<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"><\/script>');</script>
+
+<script>
+/* ============ error reporter ============ */
+function showErr(m){const el=document.getElementById('errbox')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'errbox'}));
+ el.style.cssText='position:fixed;top:0;left:0;right:0;z-index:999;background:#b71c1c;color:#fff;padding:8px 12px;font:13px monospace;white-space:pre-wrap;max-height:40vh;overflow:auto';
+ el.textContent+='🐞 '+m+'\n';}
+addEventListener('error',e=>showErr((e.message||'Error')+' (line '+(e.lineno||'?')+')'));
+addEventListener('unhandledrejection',e=>showErr('Async: '+((e.reason&&e.reason.message)||e.reason)));
+
+const $=id=>document.getElementById(id);
+const P='pjchat/v1';
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+const COLORS=['#25d366','#53bdeb','#f15c6d','#f2a33c','#a78bfa','#4ade80','#fb7185','#38bdf8'];
+const EMO=['😀','😁','😂','🤣','😊','😍','😘','😎','🤩','🥳','😜','🤔','😐','😴','😭','😡','👍','👎','🙏','👏','💪','🔥','💯','🎉','❤️','💔','✨','⚡','🎮','⚽','🍕','☕'];
+const LS={me:'pc_me',msgs:'pc_msgs',unread:'pc_unread',contacts:'pc_contacts'};
+const jget=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v;}catch(e){return d;}};
+const jset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
+const mid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const fmtT=ts=>new Date(ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+const dayStr=ts=>{const d=new Date(ts),n=new Date();
+ if(d.toDateString()===n.toDateString())return 'TODAY';
+ n.setDate(n.getDate()-1);if(d.toDateString()===n.toDateString())return 'YESTERDAY';
+ return d.toLocaleDateString();};
+
+/* ============ state ============ */
+let me=jget(LS.me,null);
+let client=null,connected=false,brokerIdx=0,connTimer=null,dead=false;
+let presence={},contacts=jget(LS.contacts,{}),seenMids=new Set(jget('pc_seen',[]));
+let msgs=jget(LS.msgs,{}),unread=jget(LS.unread,{}),typing={};
+let cur=null; // {key,name,color,isGroup,otherId}
+let lastTyp=0;
+
+/* ============ storage helpers ============ */
+const getMsgs=k=>{if(!msgs[k])msgs[k]=[];return msgs[k];};
+const saveMsgs=()=>jset(LS.msgs,msgs);
+const saveUnread=()=>jset(LS.unread,unread);
+const saveContacts=()=>jset(LS.contacts,contacts);
+const saveSeen=()=>{if(seenMids.size>600)seenMids=new Set([...seenMids].slice(-400));jset('pc_seen',[...seenMids]);};
+
+/* ============ onboarding ============ */
+ $('go').onclick=()=>{const n=$('nameIn').value.trim();
+ if(n.length<2){$('nameIn').style.border='1px solid #e5534b';return;}
+ me={id:'u'+mid(),name:n,color:COLORS[Math.floor(Math.random()*COLORS.length)]};
+ jset(LS.me,me);start();};
+ $('nameIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click();});
+
+/* ============ mqtt ============ */
+function setConn(state,txt){const p=$('connpill');p.className='pill '+state;$('connTx').textContent=txt;}
+function connect(){if(dead||typeof mqtt==='undefined')return;
+ setConn('wait','Connecting…');clearTimeout(connTimer);
+ const url=BROKERS[brokerIdx%BROKERS.length];
+ try{client=mqtt.connect(url,{clientId:'pc_'+me.id+'_'+Math.random().toString(16).slice(2,8),
+  keepalive:30,reconnectPeriod:0,connectTimeout:8000,clean:true,
+  will:{topic:P+'/presence',payload:JSON.stringify({t:'presence',id:me.id,status:'off'}),retain:true,qos:0}});}catch(e){showErr('MQTT: '+e.message);return;}
+ connTimer=setTimeout(()=>{try{client.end(true);}catch(e){} onClose();},9000);
+ client.on('connect',onConnect);client.on('message',onMessage);
+ client.on('error',()=>{});client.on('close',()=>{if(connected)onClose();});}
+function onConnect(){clearTimeout(connTimer);connected=true;
+ client.subscribe([P+'/presence',P+'/typing',P+'/ack',P+'/group',P+'/dm/'+me.id+'/+',P+'/dm/+/'+me.id],{qos:0});
+ pub(P+'/presence',{t:'presence',id:me.id,name:me.name,color:me.color,status:'on'},true);
+ setConn('on','Online');renderAll();}
+function onClose(){if(dead||!connected)return;connected=false;setConn('off','Reconnecting…');
+ brokerIdx++;setTimeout(connect,1500);}
+function pub(topic,obj,retain){try{client&&connected&&client.publish(topic,JSON.stringify(obj),{retain:!!retain,qos:0});}catch(e){}}
+function heartbeat(){pub(P+'/presence',{t:'presence',id:me.id,name:me.name,color:me.color,status:'on'},true);}
+setInterval(()=>{if(connected)heartbeat();},20000);
+setInterval(()=>{presenceRender(true);tickStatus();},4000);
+addEventListener('beforeunload',()=>{try{if(client){client.publish(P+'/presence',JSON.stringify({t:'presence',id:me.id,status:'off'}),{retain:true});client.end(false);}}catch(e){}});
+
+/* ============ incoming ============ */
+function onMessage(topic,payload){let p;try{p=JSON.parse(new TextDecoder().decode(payload));}catch(e){return;}
+ if(!p||p.t==='presence'){
+  if(!p.id||p.id===me.id)return;
+  const c=contacts[p.id]||{};contacts[p.id]={name:p.name||c.name||'Someone',color:p.color||c.color||'#8696a0',last:Date.now()};
+  saveContacts();
+  if(p.status==='on')presence[p.id]={status:'on',ts:Date.now(),name:contacts[p.id].name,color:contacts[p.id].color};
+  else if(presence[p.id])presence[p.id].status='off';
+  presenceRender(true);renderChatList();return;}
+ if(p.t==='typing'){if(p.id===me.id)return;typing[p.id]={chat:p.chat,until:Date.now()+3500,name:p.name};tickStatus();return;}
+ if(p.t==='ack'){handleAck(p);return;}
+ if(p.t==='msg'){
+  let key=null,otherId=null;
+  if(p.chat==='group')key='group';
+  else{const s=topic.split('/');if(s[2]==='dm'){otherId=(s[3]===me.id)?s[4]:s[3];key='dm:'+otherId;}else return;}
+  if(!p.from||p.from.id===me.id){if(!seenMids.has(p.id)&&p.from&&p.from.id===me.id){/*own echo: ignore, already local*/seenMids.add(p.id);}return;}
+  if(seenMids.has(p.id))return;
+  seenMids.add(p.id);saveSeen();
+  getMsgs(key).push(p);if(getMsgs(key).length>250)getMsgs(key).splice(0,getMsgs(key).length-250);
+  saveMsgs();
+  const c=contacts[p.from.id]||{};contacts[p.from.id]={name:p.from.name||c.name||'Someone',color:p.from.color||c.color||'#8696a0',last:Date.now()};saveContacts();
+  pub(topic,{t:'ack',for:p.id,from:me.id,kind:(cur&&cur.key===key&&!document.hidden)?'seen':'deliv',chat:key});
+  if(cur&&cur.key===key){appendBubble(p);scrollBottom(true);}
+  else{unread[key]=(unread[key]||0)+1;saveUnread();}
+  renderChatList();}}
+function handleAck(a){if(!a.for||a.from===me.id)return;
+ const list=getMsgs(a.chat);const m=list.find(x=>x.id===a.for);if(!m||m.from.id!==me.id)return;
+ if(a.kind==='seen')m.seen=true;if(a.kind==='deliv')m.deliv=true;saveMsgs();
+ if(cur&&cur.key===a.chat){const el=document.querySelector('[data-mid="'+a.for+'"] .ticks');
+  if(el){el.textContent=m.seen?'✓✓':(m.deliv?'✓✓':'✓');el.className='ticks'+(m.seen?' seen':'');}}}
+
+/* ============ sending ============ */
+function send(){const ta=$('ta');const text=ta.value.trim();if(!text||!cur||!connected)return;
+ ta.value='';ta.style.height='auto';
+ const m={t:'msg',id:mid(),chat:cur.key,from:{id:me.id,name:me.name,color:me.color},text,ts:Date.now()};
+ seenMids.add(m.id);saveSeen();
+ getMsgs(cur.key).push(m);if(getMsgs(cur.key).length>250)getMsgs(cur.key).splice(0,250);saveMsgs();
+ appendBubble(m);scrollBottom(true);
+ const topic=cur.key==='group'?P+'/group':P+'/dm/'+[me.id,cur.otherId].sort().join('/');
+ pub(topic,m);}
+ $('send').onclick=send;
+ $('ta').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
+ $('ta').addEventListener('input',()=>{const ta=$('ta');ta.style.height='auto';ta.style.height=Math.min(110,ta.scrollHeight)+'px';
+ const now=Date.now();if(cur&&now-lastTyp>2500){lastTyp=now;
+  pub(cur.key==='group'?P+'/group':P+'/dm/'+[me.id,cur.otherId].sort().join('/'),{t:'typing',id:me.id,name:me.name,chat:cur.key});}});
+/* emoji */
+const emo=$('emo');EMO.forEach(e=>{const s=document.createElement('span');s.textContent=e;
+ s.onclick=()=>{$('ta').value+=e;$('ta').focus();};emo.appendChild(s);});
+ $('emoBtn').onclick=()=>{emo.style.display=emo.style.display==='grid'?'none':'grid';};
+
+/* ============ screens & rendering ============ */
+function scr(id){['scr-on','scr-home','scr-chat'].forEach(s=>$(s).classList.toggle('active',s===id));}
+function avaEl(name,color,sm){const d=document.createElement('div');d.className='ava'+(sm?' sm':'');
+ d.style.background=color||'#54656f';d.textContent=(name||'?').charAt(0).toUpperCase();return d;}
+function openChat(cfg){cur=cfg;unread[cfg.key]=0;saveUnread();
+ $('cname').textContent=cfg.name;$('cava').style.background=cfg.color;$('cava').textContent=cfg.name.replace('👥 ','').charAt(0).toUpperCase();
+ renderMessages(cfg.key);scr('scr-chat');tickStatus();renderChatList();$('ta').focus();}
+ $('back').onclick=()=>{cur=null;emo.style.display='none';scr('scr-home');renderChatList();};
+
+function bubbleNode(m){const out=m.from.id===me.id;const b=document.createElement('div');
+ b.className='bub '+(out?'out':'in');b.dataset.mid=m.id;
+ if(!out&&cur&&cur.isGroup){const s=document.createElement('div');s.className='sender';
+  s.style.color=m.from.color||'#53bdeb';s.textContent=m.from.name;b.appendChild(s);}
+ const tx=document.createElement('div');tx.className='txt';tx.textContent=m.text;b.appendChild(tx);
+ const meta=document.createElement('div');meta.className='meta';
+ const t=document.createElement('span');t.textContent=fmtT(m.ts);meta.appendChild(t);
+ if(out){const tk=document.createElement('span');tk.className='ticks'+(m.seen?' seen':'');
+  tk.textContent=m.seen||m.deliv?'✓✓':'✓';meta.appendChild(tk);}
+ b.appendChild(meta);return b;}
+function renderMessages(key){const el=$('msgs');el.innerHTML='';let lastDay='';
+ getMsgs(key).forEach(m=>{const d=dayStr(m.ts);if(d!==lastDay){lastDay=d;
+  const c=document.createElement('div');c.className='chip';c.textContent=d;el.appendChild(c);}
+  el.appendChild(bubbleNode(m));});scrollBottom(false);}
+function appendBubble(m){const el=$('msgs');const d=dayStr(m.ts);
+ if(!el.lastChild||el.lastChild.className!=='chip'||el.lastChild.textContent!==d){/*cheap: re-render if day changed*/
+  if(el.children.length===0||d!==el.dataset.day){renderMessages(m.chat||cur.key);el.dataset.day=d;return;}}
+ el.appendChild(bubbleNode(m));}
+function scrollBottom(smooth){const el=$('msgs');el.scrollTop=el.scrollHeight;}
+
+function renderChatList(){const el=$('chatlist');el.innerHTML='';
+ // you row
+ const you=document.createElement('div');you.className='row';
+ you.appendChild(avaEl(me.name,me.color));
+ const ym=document.createElement('div');ym.className='rmain';
+ ym.innerHTML='<div class="rname">You · <b>'+escapeHtml(me.name)+'</b></div><div class="rprev">Tap to change name ✏️</div>';
+ you.appendChild(ym);you.onclick=()=>{const n=prompt('Your new name:',me.name);
+  if(n&&n.trim().length>=2){me.name=n.trim();jset(LS.me,me);heartbeat();renderChatList();}};
+ el.appendChild(you);
+ // group
+ const g=getMsgs('group');const gl=g[g.length-1];
+ el.appendChild(row({name:'👥 Everyone',color:'#25d366',prev:gl?(gl.from.id===me.id?'You: ':'')+gl.text:'Say hi 👋',
+  time:gl?fmtT(gl.ts):'',key:'group',isGroup:true,badge:unread['group']||0}));
+ // contacts
+ const ids=Object.keys(contacts).filter(id=>id!==me.id);
+ ids.sort((a,b)=>{(online(a)?0:1)-(online(b)?0:1)||contacts[b].last-contacts[a].last});
+ ids.forEach(id=>{const key='dm:'+id;const l=getMsgs(key);const last=l[l.length-1];
+  el.appendChild(row({name:contacts[id].name,color:contacts[id].color,
+   prev:last?((last.from.id===me.id?'You: ':'')+last.text):'Start a private chat',
+   time:last?fmtT(last.ts):'',key,otherId:id,isGroup:false,badge:unread[key]||0,online:online(id)}));});}
+function row(o){const r=document.createElement('div');r.className='row';
+ r.appendChild(avaEl(o.name,o.color));
+ const m=document.createElement('div');m.className='rmain';
+ m.innerHTML='<div class="rname">'+escapeHtml(o.name)+'</div><div class="rprev">'+escapeHtml(o.prev)+'</div>';
+ r.appendChild(m);
+ const s=document.createElement('div');s.className='rside';
+ s.innerHTML=(o.online!==undefined?'<div class="'+(o.online?'on':'offst')+'">'+(o.online?'● online':'○ offline')+'</div>':'')+
+  '<div class="rtime">'+o.time+'</div>'+(o.badge?'<div class="badge">'+o.badge+'</div>':'');
+ r.appendChild(s);
+ r.onclick=()=>openChat({key:o.key,name:o.name,color:o.color,isGroup:o.isGroup,otherId:o.otherId});
+ return r;}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function online(id){return presence[id]&&presence[id].status==='on'&&Date.now()-presence[id].ts<65000;}
+
+/* members modal */
+ $('memBtn').onclick=()=>{$('memmodal').style.display='block';presenceRender(false);};
+ $('memclose').onclick=()=>$('memmodal').style.display='none';
+function presenceRender(save){const el=$('memlist');if($('memmodal').style.display!=='block')return;
+ if(save)saveContacts();el.innerHTML='';
+ const ids=Object.keys(contacts).filter(id=>id!==me.id);
+ const on=ids.filter(online),off=ids.filter(id=>!online(id));
+ const h=document.createElement('div');h.className='sect';h.textContent=on.length+' ONLINE — '+off.length+' OFFLINE';el.appendChild(h);
+ [...on,...off].forEach(id=>{const r=document.createElement('div');r.className='mrow';
+  const d=document.createElement('span');d.className=online(id)?'grn':'gry';r.appendChild(d);
+  r.appendChild(avaEl(contacts[id].name,contacts[id].color,true));
+  const m=document.createElement('div');m.className='rmain';
+  m.innerHTML='<div class="rname">'+escapeHtml(contacts[id].name)+'</div><div class="rprev">'+(online(id)?'online now':'last seen '+fmtT(contacts[id].last))+'</div>';
+  r.appendChild(m);
+  const pm=document.createElement('button');pm.className='iconbtn';pm.textContent='💬';
+  pm.onclick=()=>{$('memmodal').style.display='none';
+   openChat({key:'dm:'+id,name:contacts[id].name,color:contacts[id].color,isGroup:false,otherId:id});};
+  r.appendChild(pm);el.appendChild(r);});
+ if(!ids.length){const e=document.createElement('div');e.className='sect';
+  e.textContent='No one else yet — open this file on another device and it will appear here!';el.appendChild(e);}}
+
+/* status line in chat header */
+function tickStatus(){if(!cur)return;const el=$('cstat');let t='';
+ for(const id in typing){if(typing[id].chat===cur.key&&Date.now()<typing[id].until&&id!==me.id){t=(typing[id].name||'Someone')+' is typing…';}}
+ if(!t){if(cur.isGroup){const n=Object.keys(contacts).filter(online).length;t=n+' online';}
+  else{const o=cur.otherId;t=online(o)?'online':'last seen '+(contacts[o]?fmtT(contacts[o].last):'…');}}
+ el.textContent=t+(connected?'':'  ·  ⚠ offline');}
+setInterval(()=>{for(const id in typing)if(Date.now()>typing[id].until)delete typing[id];},2000);
+
+function renderAll(){renderChatList();presenceRender(false);tickStatus();}
+
+/* ============ boot ============ */
+if(me){$('nameIn').value=me.name;start();}
+else scr('scr-on');
+function start(){scr('scr-home');
+ if(typeof mqtt==='undefined'){showErr('Chat library failed to load. Check internet & reload.');setConn('off','No library');return;}
+ renderAll();connect();}
+</script>
+</body>
+</html>
